@@ -6,6 +6,19 @@ All notable changes to QSP. Dates are UTC.
 
 ### Changed
 
+- **Connected DMR devices and Connected P25 devices, as two lists under On
+  air, with Links & services after them.** The DMR list is the old
+  Connected peers table in four columns instead of ten, and keeps every
+  fact: kind and radio ID under the callsign, up and last heard in Link,
+  colour code and location together, talkgroups and address when there are
+  any. The P25 gateways and repeaters leave the folded Stations line inside
+  Traffic for a panel of their own, always open, with what is linked summed
+  on one line and the RT/RT sentence under the list. Links & services lists
+  the links to other servers, the AMBE transcoders and Zello from the
+  Health report, only those this server runs. Traffic moves below them. A
+  link that is up has a dot that beats once each refresh; one still logging
+  in is amber and says its state. The stations section's stored open or
+  closed choice is gone with the fold.
 - **On air, at the top of the Overview: one row per live call, DMR and P25
   at once.** Each row gives the mode (DMR in blue, P25 in amber, always
   with the word beside the colour), who is talking with their radio ID,

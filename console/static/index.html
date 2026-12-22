@@ -249,18 +249,10 @@
       <div id="onair-body"></div>
     </section>
 
-    <section class="panel" id="traffic" aria-labelledby="traffic-title">
-      <div class="panel__head">
-        <h2 class="panel__title" id="traffic-title">Traffic</h2>
-        <span class="panel__count" id="traffic-note">&mdash;</span>
-      </div>
-      <div id="traffic-body" aria-live="polite"></div>
-    </section>
-
     <section class="panel" id="peers" aria-labelledby="peers-title">
       <div class="panel__head">
         <div class="panel__heading">
-          <h2 class="panel__title" id="peers-title">Connected peers</h2>
+          <h2 class="panel__title" id="peers-title">Connected DMR devices</h2>
           <button class="hint" type="button" aria-controls="hint-peers"
                   aria-label="Explain this"><svg class="hint__mark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5.4 6.2a2.9 2.9 0 1 1 3.9 2.7c-.8.3-1.3 1-1.3 1.9v.3"/><circle cx="8" cy="13.4" r="1" fill="currentColor" stroke="none"/></svg></button>
         </div>
@@ -290,6 +282,30 @@
           <p class="empty__body">Fetching the current peer list.</p>
         </div>
       </div>
+    </section>
+
+    <section class="panel" id="p25-devices" aria-labelledby="p25-devices-title" hidden>
+      <div class="panel__head">
+        <h2 class="panel__title" id="p25-devices-title">Connected P25 devices</h2>
+        <span class="panel__count" id="p25-devices-count">&mdash;</span>
+      </div>
+      <div id="p25-devices-body" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" id="services" aria-labelledby="services-title" hidden>
+      <div class="panel__head">
+        <h2 class="panel__title" id="services-title">Links &amp; services</h2>
+        <span class="panel__count" id="services-count">&mdash;</span>
+      </div>
+      <div id="services-body" aria-live="polite"></div>
+    </section>
+
+    <section class="panel" id="traffic" aria-labelledby="traffic-title">
+      <div class="panel__head">
+        <h2 class="panel__title" id="traffic-title">Traffic</h2>
+        <span class="panel__count" id="traffic-note">&mdash;</span>
+      </div>
+      <div id="traffic-body" aria-live="polite"></div>
     </section>
 
     <section class="panel" id="calls" aria-labelledby="calls-title">

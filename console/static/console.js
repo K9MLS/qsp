@@ -47,6 +47,14 @@
   var callsBody = document.getElementById("calls-body");
   var callsCount = document.getElementById("calls-count");
 
+  var p25Devices = document.getElementById("p25-devices");
+  var p25DevicesBody = document.getElementById("p25-devices-body");
+  var p25DevicesCount = document.getElementById("p25-devices-count");
+
+  var servicesPanel = document.getElementById("services");
+  var servicesBody = document.getElementById("services-body");
+  var servicesCount = document.getElementById("services-count");
+
   var peersBody = document.getElementById("peers-body");
   var peersCount = document.getElementById("peers-count");
   var knownPeerIds = {};
@@ -81,7 +89,64 @@
   // operator to a page of raw JSON. A subsystem that is unavailable says which
   // phase brings it, which is a roadmap the operator can read rather than a
   // fault they cannot act on.
+  /* **Links & services: what cross-mode audio and the network depend on.**
+   *
+   * Zello, the AMBE transcoders and the links to other servers already
+   * report to Health, at the bottom of the page in a table of every
+   * subsystem. A transcoder that stops is a Zello user who hears nothing,
+   * so each is also listed near the devices, in their words.
+   *
+   * **Only what this server runs.** A check that is unavailable is something
+   * switched off or not built, and listing it here would be a row saying
+   * nothing is wrong with a thing that does not exist. */
+  var SERVICE_KINDS = [
+    { prefix: "upstream:", label: "Link to" },
+    { prefix: "transcoder-audio:", label: "Transcoder audio" },
+    { prefix: "transcoder:", label: "AMBE transcoder" },
+    { prefix: "zello-logon", label: "Zello sign-in" },
+    { prefix: "zello", label: "Zello" }
+  ];
+
+  function serviceOf(result) {
+    var name = result.name || "";
+    for (var i = 0; i < SERVICE_KINDS.length; i++) {
+      var k = SERVICE_KINDS[i];
+      if (name.indexOf(k.prefix) === 0) {
+        var rest = name.slice(k.prefix.length);
+        return k.label + (rest ? " " + rest : "");
+      }
+    }
+    return "";
+  }
+
+  function renderServices(report) {
+    if (!servicesPanel || !servicesBody) {
+      return;
+    }
+    var rows = "";
+    var good = 0;
+    var shown = 0;
+    ((report && report.results) || []).forEach(function (r) {
+      var label = serviceOf(r);
+      var status = r.status || "unavailable";
+      if (!label || status === "unavailable") { return; }
+      shown++;
+      if (status === "healthy") { good++; }
+      rows += '<li class="service">' +
+        '<span class="device__dot device__dot--' + (status === "healthy" ? "ok" : "warn") +
+        '" aria-hidden="true"></span>' +
+        '<span class="service__text"><span class="service__name">' + escapeText(label) + "</span>" +
+        '<span class="device__sub">' + escapeText(r.summary || "") + "</span></span>" +
+        '<span class="status status--' + escapeText(status) + '">' + escapeText(status) + "</span></li>";
+    });
+    servicesPanel.hidden = shown === 0;
+    if (shown === 0) { return; }
+    servicesCount.textContent = good + " of " + shown + " healthy";
+    redraw(servicesBody, '<ul class="services">' + rows + "</ul>");
+  }
+
   function renderHealth(report) {
+    renderServices(report);
     if (!healthBody) {
       return;
     }
@@ -307,25 +372,31 @@
       /* Highlight only genuinely new arrivals, and never on first paint —
        * animating the whole table on load would depict nothing real. */
       var isNew = !firstPeerLoad && !knownPeerIds[p.id];
+      /* **A device in one row, its facts in four places.** The table had ten
+       * columns, which ran off a phone and made a row hard to read across.
+       * Nothing is gone: what it is, its ID and its link type are under the
+       * name; up and heard share the Link cell; colour code and location
+       * share one. */
+      var kind = protocolPill(p) + " " + '<span class="mono">' + escapeText(p.id) + "</span>";
+      var link = p.ready
+        ? linkUp("up " + escapeText(p.connected_for || "—")) +
+          '<span class="device__sub">heard ' + escapeText(p.idle_for) + " ago</span>"
+        : statusPill(p);
       rows +=
         '<tr class="' + (isNew ? "is-new" : "") + '">' +
-        '<td class="callsign">' + peerCallsign(p) + "</td>" +
-        '<td class="mono">' + escapeText(p.id) + "</td>" +
-        "<td>" + protocolPill(p) + "</td>" +
-        "<td>" + statusPill(p) + "</td>" +
-        '<td class="mono">' + escapeText(p.connected_for || "—") + "</td>" +
-        '<td class="mono">' + escapeText(p.idle_for) + "</td>" +
-        '<td class="mono">' + peerColourCode(p) + "</td>" +
+        deviceCell('<span class="callsign">' + peerCallsign(p) + "</span>", kind, p.ready ? "ok" : "warn") +
+        "<td>" + link + "</td>" +
         (anyAttachments
           ? '<td class="cell--wrap">' + peerAttachments(p) + "</td>"
           : "") +
-        '<td class="cell--wrap">' + peerPlace(p) + "</td>" +
+        '<td class="cell--wrap"><span class="mono">CC ' + peerColourCode(p) + "</span>" +
+        '<span class="device__sub">' + peerPlace(p) + "</span></td>" +
         (anyAddress ? '<td class="mono">' + escapeText(p.address) + "</td>" : "") +
         "</tr>";
     }
 
     redraw(peersBody,
-      '<div class="table-scroll" tabindex="0" role="group" aria-label="Connected peers, scrollable"><table class="table">' +
+      '<div class="table-scroll" tabindex="0" role="group" aria-label="Connected DMR devices, scrollable"><table class="table devices__table">' +
       /* **Three sentences of explanation moved to the hint beside the
        * heading.** They were true and they sat above the table permanently,
        * costing a line of the panel on every load to say something an operator
@@ -344,14 +415,11 @@
       (anyAddress ? "" : " Sign in to see peer addresses.") +
       "</caption>" +
       "<thead><tr>" +
-      "<th scope=\"col\">Callsign</th><th scope=\"col\">Radio ID</th>" +
-      "<th scope=\"col\">Link</th>" +
-      "<th scope=\"col\">State</th><th scope=\"col\">Connected</th>" +
-      "<th scope=\"col\">Idle</th><th scope=\"col\">CC</th>" +
+      "<th scope=\"col\">Device</th><th scope=\"col\">Link</th>" +
       (anyAttachments
         ? "<th scope=\"col\" class=\"cell--wrap\">Talkgroups</th>"
         : "") +
-      "<th scope=\"col\" class=\"cell--wrap\">Location</th>" +
+      "<th scope=\"col\" class=\"cell--wrap\">Colour code · location</th>" +
       (anyAddress ? "<th scope=\"col\">Address</th>" : "") +
       "</tr></thead><tbody>" + rows + "</tbody></table></div>");
 
@@ -856,69 +924,62 @@
     return d + "d" + (h % 24 ? " " + (h % 24) + "h" : "");
   }
 
-  /* **The P25 stations, folded to one line.** Until 0.1.344 every gateway
-   * and repeater was a sentence in one paragraph, joined with full stops: two
-   * repeaters filled four lines of the Overview with figures read perhaps one
-   * visit in twenty. Folded, the line answers what is asked on every visit —
-   * is everything linked, is anything wrong, who spoke last — and opening it
-   * gives one row per station with the figures in columns.
+  /* **Connected P25 devices, a panel of their own.** Until 0.1.354 the
+   * gateways and repeaters were a section folded to one line inside Traffic,
+   * under the counters, and an operator asking "what is connected?" had to
+   * know to open it. They are a list now, beside the DMR one, always open:
+   * a handful of rows is less to read than the counters above them were.
    *
-   * **Nothing that needs doing is folded away.** A station with something
-   * wrong is counted in an amber chip on the line itself, and the sentence
-   * saying what to change is drawn below it whether the section is open or
-   * not: hiding the reason audio goes one way would make the fold the fault.
-   *
-   * **Its state is the operator's, not the refresh's.** The panel is redrawn
-   * on every refresh, and a section that closed itself every few seconds
-   * would be worse than none. Whether it is open lives here and in the
-   * browser's storage, and the markup is drawn to match. */
-  var STATIONS_KEY = "qsp.overview.p25-stations";
-  var stationsOpen = (function () {
-    try {
-      return window.localStorage.getItem(STATIONS_KEY) === "open";
-    } catch (e) {
-      return false;
-    }
-  })();
-
-  /* The section is redrawn from markup, so the listener is on the panel and
-   * catches toggle on the way down: the event does not bubble. */
-  if (trafficBody) {
-    trafficBody.addEventListener("toggle", function (e) {
-      if (!e.target || e.target.id !== "p25-stations") { return; }
-      stationsOpen = e.target.open;
-      try {
-        window.localStorage.setItem(STATIONS_KEY, stationsOpen ? "open" : "closed");
-      } catch (err) {
-        /* Storage refused: it stays as chosen until the page is reloaded. */
-      }
-    }, true);
-  }
-
+   * **Nothing that needs doing is hidden.** A station with something wrong
+   * is counted in an amber chip on the summary line, and the sentence saying
+   * what to change is drawn under the list. */
   function chip(text, cls) {
     return '<span class="pill stations__chip' + (cls ? " " + cls : "") + '">' + text + "</span>";
+  }
+
+  /* A device's first cell: a dot for its state, its name, and what it is
+   * underneath. The state is also said in words in the Link cell, so the dot
+   * is never the only way to tell. */
+  function deviceCell(name, sub, state) {
+    return '<th scope="row"><span class="device">' +
+      '<span class="device__dot device__dot--' + state + '" aria-hidden="true"></span>' +
+      '<span class="device__name">' + name + "</span></span>" +
+      (sub ? '<span class="device__sub">' + sub + "</span>" : "") + "</th>";
+  }
+
+  /* A link that is up, with a dot that beats once each time the row is
+   * drawn: a keepalive heard since the last refresh. */
+  function linkUp(text) {
+    return '<span class="device__link"><span class="device__beat" aria-hidden="true"></span>' + text + "</span>";
+  }
+
+  function linkWarn(text) {
+    return '<span class="device__link device__link--warn">' + text + "</span>";
   }
 
   /* One repeater as a table row, and whatever about it needs saying. */
   function repeaterRow(r) {
     var name = r.type ? escapeText(r.type) : "Motorola repeater";
     if (r.site) { name += " · site " + r.site; }
-    var where = r.router ? escapeText(r.router) : "";
+    var where = "P25 repeater" + (r.router ? " · " + escapeText(r.router) : "");
 
     var link;
+    var state = "ok";
     if (!r.up) {
-      link = '<span class="pill pill--warn">opening</span>';
+      link = linkWarn("opening");
+      state = "warn";
     } else if (r.rtrt_disabled) {
-      link = '<span class="pill pill--warn">up · RT/RT off</span>';
+      link = linkWarn("up · RT/RT off");
+      state = "warn";
     } else {
-      link = '<span class="pill pill--good">up' +
-        (r.up_for_seconds ? " " + spoken(r.up_for_seconds) : "") + "</span>";
+      link = linkUp("up" + (r.up_for_seconds ? " " + spoken(r.up_for_seconds) : ""));
     }
 
     /* Zero is not a talkgroup or a radio, so neither is printed until a
      * transmission has said who it was. */
     var heard = "—";
     if (r.transmitting) {
+      state = "live";
       heard = '<span class="stations__live"><span class="live-dot" aria-hidden="true"></span>' +
         (r.source_id ? r.source_id + " · " : "") + "transmitting now</span>";
     } else if (r.source_id) {
@@ -926,9 +987,7 @@
         (r.heard ? " · " + spoken(r.last_heard_ago_seconds) + " ago" : "");
     }
 
-    return "<tr>" +
-      '<th scope="row"><span class="stations__name">' + name + "</span>" +
-      (where ? '<span class="stations__where">' + where + "</span>" : "") + "</th>" +
+    return "<tr>" + deviceCell(name, where, state) +
       "<td>" + link + "</td>" +
       "<td>" + heard + "</td>" +
       '<td class="num">' + (r.calls || 0) + "</td>" +
@@ -944,18 +1003,27 @@
       heard = g.source_id + (g.talkgroup ? " · TG " + g.talkgroup : "");
     }
     return "<tr>" +
-      '<th scope="row"><span class="stations__name">' +
-      escapeText(g.callsign || "an unnamed gateway") + "</span>" +
-      '<span class="stations__where">P25 gateway' +
-      (g.address ? " · " + escapeText(g.address) : "") + "</span></th>" +
-      '<td><span class="pill pill--good">polled ' + spoken(g.last_poll_ago_seconds) + " ago</span></td>" +
+      deviceCell(escapeText(g.callsign || "an unnamed gateway"),
+        "P25 gateway" + (g.address ? " · " + escapeText(g.address) : ""), "ok") +
+      "<td>" + linkUp("polled " + spoken(g.last_poll_ago_seconds) + " ago") + "</td>" +
       "<td>" + heard + "</td>" +
       '<td class="num">—</td>' +
       '<td class="num">' + (g.frames || 0) + " · — · " + (g.sent || 0) + "</td>" +
       "</tr>";
   }
 
-  function stationsMarkup(p25) {
+  function renderP25Devices(payload) {
+    if (!p25Devices || !p25DevicesBody) {
+      return;
+    }
+    var p25 = payload.traffic && payload.traffic.p25;
+    /* Absent rather than empty when P25 is off, as the counters are: a
+     * server not running P25 says nothing about it. */
+    if (!p25 || ((p25.repeaters || []).length === 0 && p25.gateways_off)) {
+      p25Devices.hidden = true;
+      return;
+    }
+    p25Devices.hidden = false;
     var reps = p25.repeaters || [];
     var gws = p25.gateways_off ? [] : (p25.gateways || []);
     var chips = [];
@@ -978,8 +1046,10 @@
     }
 
     var trouble = 0;
+    var up = 0;
     reps.forEach(function (r) {
       rows += repeaterRow(r);
+      if (r.up) { up++; }
       if (!r.up || r.rtrt_disabled) { trouble++; }
       /* Found on 2026-10-22 with a packet capture, after an hour of looking
        * at a link that reported itself healthy: a repeater whose calls are
@@ -996,25 +1066,6 @@
 
     if (trouble > 0) {
       chips.push(chip(trouble + (trouble === 1 ? " needs" : " need") + " attention", "pill--warn"));
-    }
-
-    /* Who spoke last, from the repeaters, which are the stations that say
-     * when. A transmission in progress beats any that has finished. */
-    var latest = null;
-    reps.forEach(function (r) {
-      if (!r.source_id) { return; }
-      if (r.transmitting) {
-        if (!latest || !latest.transmitting) { latest = r; }
-        return;
-      }
-      if (!r.heard || (latest && latest.transmitting)) { return; }
-      if (!latest || r.last_heard_ago_seconds < latest.last_heard_ago_seconds) { latest = r; }
-    });
-    if (latest) {
-      chips.push(latest.transmitting
-        ? chip('<span class="live-dot" aria-hidden="true"></span>' +
-          latest.source_id + " transmitting now", "pill--good")
-        : chip("Last heard " + latest.source_id + " · " + spoken(latest.last_heard_ago_seconds) + " ago"));
     }
 
     /* A refusal is named rather than counted: the IPSC listener reached
@@ -1036,32 +1087,25 @@
         "Held " + lost.join(" and ") + "</span>");
     }
 
-    if (chips.length === 0) {
-      return "";
-    }
+    var connected = up + gws.length;
+    p25DevicesCount.textContent = connected === 1 ? "1 connected" : connected + " connected";
 
-    var html = '<details class="stations" id="p25-stations"' + (stationsOpen ? " open" : "") + ">" +
-      '<summary class="stations__summary" id="p25-stations-summary">' +
-      '<svg class="stations__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
-      'stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<path d="M6 3.5 10.5 8 6 12.5"/></svg>' +
-      '<span class="stations__label">Stations</span>' + chips.join("") + "</summary>";
+    var html = '<div class="devices__summary" id="p25-devices-summary">' + chips.join("") + "</div>";
     if (rows) {
-      html += '<div class="stations__body"><div class="table-scroll" tabindex="0" ' +
-        'aria-label="P25 gateways and repeaters"><table class="table stations__table"><thead><tr>' +
-        '<th scope="col">Station</th><th scope="col">Link</th><th scope="col">Last heard</th>' +
+      html += '<div class="table-scroll" tabindex="0" role="group" ' +
+        'aria-label="Connected P25 devices, scrollable"><table class="table devices__table"><thead><tr>' +
+        '<th scope="col">Device</th><th scope="col">Link</th><th scope="col">Last heard</th>' +
         '<th scope="col" class="num">Calls</th>' +
         '<th scope="col" class="num" title="Voice frames heard from it, carried onward, and sent to it">' +
         "Heard · carried · sent</th>" +
-        "</tr></thead><tbody>" + rows + "</tbody></table></div></div>";
+        "</tr></thead><tbody>" + rows + "</tbody></table></div>";
     } else {
-      html += '<p class="stations__empty">No stations to list yet.</p>';
+      html += '<p class="devices__empty">No P25 repeater or gateway is linked yet.</p>';
     }
-    html += "</details>";
     warnings.forEach(function (w) {
       html += '<p class="inline-note" data-p25-warning>' + w + "</p>";
     });
-    return html;
+    redraw(p25DevicesBody, html);
   }
 
   var lastTraffic = null;
@@ -1090,7 +1134,6 @@
       metric(p25.unparsed || 0, "unparsed", "metric--muted") +
       "</div>";
 
-    html += stationsMarkup(p25);
     return html;
   }
 
@@ -1727,6 +1770,7 @@
       .then(function (payload) {
         renderOnAir(payload);
         renderPeers(payload);
+        renderP25Devices(payload);
         renderCalls(payload);
         renderTraffic(payload);
         renderMap(payload);
