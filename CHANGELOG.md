@@ -6,6 +6,19 @@ All notable changes to QSP. Dates are UTC.
 
 ### Changed
 
+- **On air, at the top of the Overview: one row per live call, DMR and P25
+  at once.** Each row gives the mode (DMR in blue, P25 in amber, always
+  with the word beside the colour), who is talking with their radio ID,
+  the talkgroup or private call, the timeslot, where a P25 call came in,
+  "not carried" when it lost the turn, the frame count, and a clock that
+  counts every second from the call's start. Newest first. Text messages
+  are left to Last heard. When nobody is keyed up the section is one line:
+  how long it has been quiet and the last call. The browser tab's title
+  names the live call, so a call is seen to begin from a background tab.
+  On a phone each row wraps under the talker. Hidden when no listener is
+  on. Two colour tokens, `--color-mode-dmr` and `--color-mode-p25`, are
+  held to the 4.5:1 floor by a new test, and the token test now reads names
+  with digits in them, which it could not before.
 - **A live call says when it began.** Each call in `/api/peers` carries
   `started_at` (UTC), DMR and P25 alike, so the console can count a call's
   time every second instead of showing a figure that was fresh only when the

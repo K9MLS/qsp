@@ -37,6 +37,13 @@
   var healthBody = document.getElementById("health-body");
   var healthCount = document.getElementById("health-count");
 
+  var onAir = document.getElementById("onair");
+  var onAirBody = document.getElementById("onair-body");
+  var onAirCount = document.getElementById("onair-count");
+  /* The page's own title, kept so the live call can be put in front of it
+   * and taken away again. */
+  var baseTitle = document.title;
+
   var callsBody = document.getElementById("calls-body");
   var callsCount = document.getElementById("calls-count");
 
@@ -1548,12 +1555,177 @@
     markMore(win);
   }
 
+  /* **On air: one row per live call, so DMR and P25 can both be shown.**
+   *
+   * Who is talking was a pill inside the P25 stations line and a row at the
+   * top of Last heard, and neither could answer the question an operator
+   * running a net asks first. A DMR network carries a call on each timeslot
+   * of every repeater and P25 can be keyed at the same moment, so this is a
+   * list, newest first, and never a single banner.
+   *
+   * **Voice only.** A text message is a handful of one-frame data bursts, each
+   * its own call; drawn here they would flicker in and out as rows nobody
+   * spoke on. Last heard still lists them, labelled.
+   *
+   * The mode is the server's word when it sends one, which it does only when
+   * running both. Otherwise a call with a timeslot is DMR, because a DMR
+   * timeslot is never zero and P25 has none. */
+  function callMode(call) {
+    if (call.mode) { return call.mode === "P25" ? "P25" : "DMR"; }
+    return call.timeslot ? "DMR" : "P25";
+  }
+
+  /* m:ss, or h:mm:ss past the hour, as a radio's own timer reads. */
+  function clock(seconds) {
+    var s = Math.max(0, Math.floor(seconds));
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var r = s % 60;
+    var mm = h > 0 && m < 10 ? "0" + m : String(m);
+    return (h > 0 ? h + ":" : "") + mm + ":" + (r < 10 ? "0" : "") + r;
+  }
+
+  /* When the call began, in milliseconds, or NaN when the server did not
+   * say: an older server, or a start it does not know. */
+  function startedMs(call) {
+    return call.started_at ? Date.parse(call.started_at) : NaN;
+  }
+
+  /* How long a live call has run: counted from its start, so it moves every
+   * second, or the server's figure when there is no start to count from. */
+  function elapsed(call, now) {
+    var at = startedMs(call);
+    return isNaN(at) ? escapeText(call.duration || "") : clock((now - at) / 1000);
+  }
+
+  function talker(call) {
+    if (!call.source) { return { name: "unknown", id: "" }; }
+    return call.source_name
+      ? { name: call.source_name, id: String(call.source) }
+      : { name: String(call.source), id: "" };
+  }
+
+  function target(call) {
+    if (call.group) { return call.target ? "TG " + call.target : "\u2014"; }
+    return "Private " + call.target + (call.target_name ? " \u00b7 " + call.target_name : "");
+  }
+
+  function onAirRow(call, now) {
+    var mode = callMode(call);
+    var who = talker(call);
+    var cls = mode === "P25" ? "onair__row onair__row--p25" : "onair__row onair__row--dmr";
+    var sub = mode === "P25" ? "P25" : "Timeslot " + call.timeslot;
+    var route = call.via ? "via " + escapeText(call.via) : "";
+    var flags = call.not_carried
+      ? '<span class="tag tag--data" title="heard, and not relayed: another station was talking">not carried</span>'
+      : "";
+    var at = startedMs(call);
+    return '<li class="' + cls + '" data-call="' + escapeText(callKey(call, true)) + '">' +
+      '<span class="onair__mode">' + mode + "</span>" +
+      '<span class="onair__who"><span class="live-dot" aria-hidden="true"></span>' +
+      '<span class="onair__call">' + escapeText(who.name) + "</span>" +
+      (who.id ? '<span class="onair__id">' + escapeText(who.id) + "</span>" : "") + "</span>" +
+      '<span class="onair__target">' + escapeText(target(call)) +
+      '<span class="onair__sub">' + escapeText(sub) + "</span></span>" +
+      '<span class="onair__route">' + route + flags + "</span>" +
+      '<span class="onair__time">' +
+      '<span class="onair__clock"' + (isNaN(at) ? "" : ' data-started="' + at + '"') + ">" +
+      elapsed(call, now) + "</span>" +
+      '<span class="onair__frames">' + (call.frames || 0) + " frames</span></span>" +
+      "</li>";
+  }
+
+  /* Nothing keyed up: one quiet line, with how long it has been quiet and
+   * the last call, so the section still answers "has anybody been on?". */
+  function onAirQuiet(recent, now) {
+    var last = null;
+    for (var i = 0; i < recent.length; i++) {
+      if (recent[i].voice) { last = recent[i]; break; }
+    }
+    var html = '<div class="onair__quiet"><span class="onair__quiet-dot" aria-hidden="true"></span>' +
+      '<span class="onair__quiet-title">Nothing on air</span>';
+    if (!last) {
+      return html + '<span class="onair__quiet-for">Nothing heard since this server started</span></div>';
+    }
+    var ended = last.ended_at ? Date.parse(last.ended_at) : NaN;
+    if (!isNaN(ended)) {
+      html += '<span class="onair__quiet-for">Quiet for ' + spoken((now - ended) / 1000) + "</span>";
+    }
+    var who = talker(last);
+    var began = startedMs(last);
+    var when = !isNaN(began) ? new Date(began) : (!isNaN(ended) ? new Date(ended) : null);
+    html += '<span class="onair__last">Last call <span class="onair__last-who">' + escapeText(who.name) + "</span> \u00b7 " +
+      escapeText(target(last)) + " \u00b7 " + callMode(last) +
+      (when ? " \u00b7 " + escapeText(when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })) : "") +
+      " \u00b7 " + escapeText(last.duration || "") + "</span></div>";
+    return html;
+  }
+
+  /* The live calls, newest first. Calls with no start keep the server's
+   * order behind those that have one. */
+  function liveVoice(active) {
+    var live = active.filter(function (c) { return c.voice; });
+    return live.slice().sort(function (a, b) {
+      var x = startedMs(a);
+      var y = startedMs(b);
+      if (isNaN(x) || isNaN(y)) { return isNaN(x) - isNaN(y); }
+      return y - x;
+    });
+  }
+
+  function renderOnAir(payload) {
+    if (!onAir || !onAirBody) {
+      return;
+    }
+    /* No listener at all means nothing can be heard, and the panels below
+     * already say why. A section saying "nothing on air" there would be
+     * describing a radio that is switched off as a quiet one. */
+    var p25Running = !!(payload.traffic && payload.traffic.p25);
+    if (!payload.enabled && !p25Running) {
+      onAir.hidden = true;
+      document.title = baseTitle;
+      return;
+    }
+    onAir.hidden = false;
+    var now = Date.now();
+    var live = liveVoice(payload.active_calls || []);
+    if (live.length === 0) {
+      onAirCount.textContent = "quiet";
+      document.title = baseTitle;
+      redraw(onAirBody, onAirQuiet(payload.recent_calls || [], now));
+      return;
+    }
+    onAirCount.textContent = live.length === 1 ? "1 call" : live.length + " calls";
+    /* **The tab says who is talking**, so a net control with the console in
+     * a background tab sees a call begin without switching to it. */
+    var first = talker(live[0]);
+    document.title = "\u25cf " + first.name + " \u00b7 " + target(live[0]) +
+      (live.length > 1 ? " +" + (live.length - 1) : "") + " \u2014 " + baseTitle;
+    redraw(onAirBody, '<ul class="onair__list">' +
+      live.map(function (c) { return onAirRow(c, now); }).join("") + "</ul>");
+  }
+
+  /* Every second, each live call's clock is moved on from its start. Only
+   * the text changes, so nothing is redrawn and nobody's focus moves. */
+  function tickOnAir() {
+    if (!onAirBody) {
+      return;
+    }
+    var clocks = onAirBody.querySelectorAll(".onair__clock[data-started]");
+    var now = Date.now();
+    for (var i = 0; i < clocks.length; i++) {
+      var at = Number(clocks[i].getAttribute("data-started"));
+      clocks[i].textContent = clock((now - at) / 1000);
+    }
+  }
+
   function refreshPeers() {
     fetch("/api/peers", { headers: { Accept: "application/json" } })
       .then(function (response) {
         return response.json();
       })
       .then(function (payload) {
+        renderOnAir(payload);
         renderPeers(payload);
         renderCalls(payload);
         renderTraffic(payload);
@@ -1562,6 +1734,14 @@
         showRouting(payload);
       })
       .catch(function () {
+        /* A live row that cannot be refreshed may be a call that has ended,
+         * and its clock would go on counting a call nobody is making. */
+        if (onAir && !onAir.hidden) {
+          onAirCount.textContent = "unknown";
+          document.title = baseTitle;
+          redraw(onAirBody, emptyState("Cannot reach QSP",
+            "Who is on air could not be loaded. Calls may be in progress."));
+        }
         if (trafficBody) {
           trafficNote.textContent = "unknown";
           trafficBody.innerHTML = "";
@@ -1681,6 +1861,7 @@
   /* Idle times tick upward with no event to announce it, so the table needs a
    * slow refresh even when nothing has changed. */
   window.setInterval(refreshPeers, PEER_POLL_MS);
+  window.setInterval(tickOnAir, 1000);
   connect();
 
 })();

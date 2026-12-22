@@ -20,8 +20,8 @@ import (
 // remembering to do the arithmetic.
 
 var (
-	hexVar   = regexp.MustCompile(`(?m)^\s*(--color-[a-z-]+):\s*(#[0-9a-fA-F]{6})\s*;`)
-	alphaVar = regexp.MustCompile(`(?m)^\s*(--color-[a-z-]+):\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)\s*;`)
+	hexVar   = regexp.MustCompile(`(?m)^\s*(--color-[a-z0-9-]+):\s*(#[0-9a-fA-F]{6})\s*;`)
+	alphaVar = regexp.MustCompile(`(?m)^\s*(--color-[a-z0-9-]+):\s*rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([0-9.]+)\s*\)\s*;`)
 )
 
 type rgb struct{ r, g, b float64 }
@@ -203,6 +203,41 @@ func TestStatusColoursAreLegibleOnPanels(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Skip("no status colour tokens found under the expected names")
+	}
+}
+
+// TestModeColoursAreLegibleOnPanels covers the two colours On air uses to
+// tell DMR from P25. Each colours the words DMR and P25 in a row drawn on the
+// sunken band over a panel, so that is where they are measured, and on the
+// panel itself, where nothing stops them being used next.
+//
+// Break it: darken --color-mode-dmr to #2563eb and this fails, under 3:1.
+func TestModeColoursAreLegibleOnPanels(t *testing.T) {
+	const floor = 4.5
+	opaque, translucent := tokens(t)
+
+	surface, ok := opaque["--color-surface"]
+	if !ok {
+		t.Fatal("tokens.css no longer defines --color-surface")
+	}
+	sunken, ok := translucent["--color-surface-sunken"]
+	if !ok {
+		t.Fatal("tokens.css no longer defines --color-surface-sunken")
+	}
+	planes := map[string]rgb{
+		"panel surface": surface,
+		"sunken row":    over(sunken.c, sunken.alpha, surface),
+	}
+	for _, name := range []string{"--color-mode-dmr", "--color-mode-p25"} {
+		c, ok := opaque[name]
+		if !ok {
+			t.Fatalf("tokens.css no longer defines %s", name)
+		}
+		for plane, bg := range planes {
+			if got := contrast(c, bg); got < floor {
+				t.Errorf("%s on the %s is %.2f:1, below %.1f:1", name, plane, got, floor)
+			}
+		}
 	}
 }
 
