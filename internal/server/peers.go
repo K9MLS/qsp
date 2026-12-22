@@ -319,6 +319,14 @@ type CallView struct {
 	NotCarried bool `json:"not_carried,omitempty"`
 	// Duration is how long the call ran, or has been running.
 	Duration string `json:"duration"`
+	// StartedAt is when the first frame arrived, in UTC.
+	//
+	// **The console counts a live call's time from it.** Duration is a
+	// rendered string, fresh only when the page polls, so an On air timer
+	// built on it stood still for ten seconds and then jumped. Absent when
+	// the start is not known, so the page falls back to Duration rather than
+	// counting from 1970.
+	StartedAt time.Time `json:"started_at,omitzero"`
 	// Ago is how long since it ended. Empty while in progress.
 	Ago string `json:"ago,omitempty"`
 	// EndedAt is when it ended, in UTC, and absent while in progress.

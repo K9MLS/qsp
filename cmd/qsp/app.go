@@ -1820,6 +1820,7 @@ func (p p25GatewaySource) callView(c p25calls.Call, now time.Time) server.CallVi
 		Target:     uint32(c.Talkgroup),
 		Group:      true,
 		Duration:   c.Duration(now).Truncate(10 * time.Millisecond).String(),
+		StartedAt:  c.Started.UTC(),
 		Frames:     c.Frames,
 		Voice:      true,
 		Lost:       c.EndReason == p25calls.EndQuiet,
@@ -2181,10 +2182,11 @@ func (p peerViews) callView(c calls.Call, now time.Time, names map[uint32]string
 		// 10 ms granularity: DMR frames arrive 60 ms apart, so a coarser
 		// truncation renders a short but real transmission as "0s", which reads
 		// as nothing having happened.
-		Duration: c.Duration(now).Truncate(10 * time.Millisecond).String(),
-		Frames:   c.Frames,
-		Voice:    c.Voice,
-		Lost:     c.EndReason == calls.EndTimedOut,
+		Duration:  c.Duration(now).Truncate(10 * time.Millisecond).String(),
+		StartedAt: c.Started.UTC(),
+		Frames:    c.Frames,
+		Voice:     c.Voice,
+		Lost:      c.EndReason == calls.EndTimedOut,
 	}
 }
 

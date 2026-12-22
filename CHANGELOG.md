@@ -4,6 +4,13 @@ All notable changes to QSP. Dates are UTC.
 
 ## [Unreleased]
 
+### Changed
+
+- **A live call says when it began.** Each call in `/api/peers` carries
+  `started_at` (UTC), DMR and P25 alike, so the console can count a call's
+  time every second instead of showing a figure that was fresh only when the
+  page last polled. Absent when the start is not known.
+
 ### Added
 
 - **A DVSwitch guide for node owners, at `/dvswitch` on every server.** The

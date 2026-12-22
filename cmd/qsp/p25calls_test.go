@@ -61,8 +61,8 @@ func TestAP25CallSurvivesARestart(t *testing.T) {
 
 // What the console is given for a P25 call.
 //
-// Break it: set a timeslot, name a radio that was never said, or leave a
-// call that lost its turn unmarked, and a row fails.
+// Break it: set a timeslot, name a radio that was never said, leave a
+// call that lost its turn unmarked, or drop StartedAt, and a row fails.
 func TestAP25CallAsTheConsoleIsGivenIt(t *testing.T) {
 	now := time.Date(2026, 10, 4, 22, 0, 0, 0, time.UTC)
 	names := func(id uint32) string {
@@ -80,16 +80,18 @@ func TestAP25CallAsTheConsoleIsGivenIt(t *testing.T) {
 			p25calls.Call{Started: now.Add(-5 * time.Second), Ended: now.Add(-2 * time.Second), Source: 8080303,
 				Talkgroup: 1, Frames: 135, Via: "Quantar, site 1", Carried: true, EndReason: p25calls.EndMarked},
 			server.CallView{Source: 8080303, SourceName: "K9MLS", Target: 1, Group: true, Duration: "3s",
-				Frames: 135, Voice: true, Via: "Quantar, site 1"}},
+				StartedAt: time.Date(2026, 10, 4, 21, 59, 55, 0, time.UTC),
+				Frames:    135, Voice: true, Via: "Quantar, site 1"}},
 		{"not carried, from a gateway, and unnamed",
 			p25calls.Call{Started: now.Add(-5 * time.Second), Ended: now.Add(-4 * time.Second), Source: 9990002,
 				Talkgroup: 10200, Frames: 45, Via: "N0CALL", Carried: false, EndReason: p25calls.EndMarked},
 			server.CallView{Source: 9990002, Target: 10200, Group: true, Duration: "1s",
-				Frames: 45, Voice: true, Via: "N0CALL", NotCarried: true}},
+				StartedAt: time.Date(2026, 10, 4, 21, 59, 55, 0, time.UTC),
+				Frames:    45, Voice: true, Via: "N0CALL", NotCarried: true}},
 		{"too short to say who, and it went quiet",
 			p25calls.Call{Started: now.Add(-5 * time.Second), Ended: now.Add(-5*time.Second + 180*time.Millisecond),
 				Frames: 9, Via: "Quantar, site 1", Carried: true, EndReason: p25calls.EndQuiet},
-			server.CallView{Group: true, Duration: "180ms", Frames: 9, Voice: true, Lost: true,
+			server.CallView{Group: true, Duration: "180ms", StartedAt: time.Date(2026, 10, 4, 21, 59, 55, 0, time.UTC), Frames: 9, Voice: true, Lost: true,
 				Via: "Quantar, site 1"}},
 	}
 	src := p25GatewaySource{name: names}
