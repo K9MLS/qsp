@@ -6,6 +6,15 @@ All notable changes to QSP. Dates are UTC.
 
 ### Fixed
 
+- **A working transcoder no longer reads degraded after a restart.** Both
+  transcoder checks were healthy only once audio had crossed both ways
+  since QSP started, so a working Zello link and its AMBE dongle were amber
+  until somebody happened to talk from each side, with fix text admitting
+  it was "expected, not a fault". `transcoder-audio` is now healthy unless
+  the vocoder encodes frames radios will not play, and names the direction
+  not yet used in its summary; `transcoder` is healthy whenever the chip is
+  reachable and failing when it is not. The top Health pill and `/healthz`
+  follow, so a monitor watching them gets no false alert after a restart.
 - **On air showed a DMR or Zello call late, or never.** A DMR over opens
   with a voice LC header before its first voice frame, and the call was not
   voice until that frame arrived; the console asks the moment a call starts,

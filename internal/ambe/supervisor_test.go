@@ -55,20 +55,16 @@ func TestASupervisedChannelOpensAndReportsItselfReadyAndCarryingNothing(t *testi
 	waitFor(t, "the channel to open", func() bool { return s.ClientFor("dvstick") != nil })
 
 	res := s.CheckFor("dvstick").Check(context.Background())
-	if res.Status != health.StatusDegraded {
-		t.Errorf("a reachable vocoder reports %q; it carries no audio yet and "+
-			"must not report healthy", res.Status)
+	// Break it: put back "encoded > 0 && decoded > 0" as the test for
+	// healthy, and a working dongle reads amber after every restart.
+	if res.Status != health.StatusHealthy {
+		t.Errorf("a reachable vocoder reports %q; nothing is wrong with it, and an "+
+			"amber line after every restart teaches people to ignore amber", res.Status)
 	}
-	// "reachable" and "since it opened": right after a restart this line is
-	// amber for a working vocoder, and it must not read like a fault.
 	for _, want := range []string{"AMBE3000F", "reachable", "carried nothing", "since it opened at"} {
 		if !strings.Contains(res.Summary, want) {
 			t.Errorf("the summary %q does not mention %q", res.Summary, want)
 		}
-	}
-	if res.Fix == "" {
-		t.Error("a degraded result carries no fix; an operator reading it needs " +
-			"to know whether to do something")
 	}
 	if got := res.Detail["product"]; got != "AMBE3000F" {
 		t.Errorf("the detail reports product %q", got)

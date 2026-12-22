@@ -12,10 +12,14 @@ func CheckName(name string) string { return "transcoder-audio:" + name }
 
 // Check reports what the channel has carried, in each direction.
 //
-// **Healthy only once both directions have carried a call.** A channel that has
-// passed a hundred calls one way is half a Zello link, and a green line would
-// say otherwise; so until both have happened this names the direction that has
-// not, which is also the next thing an operator should test.
+// **Healthy unless something is wrong.** It was healthy only once both
+// directions had carried a call, so after every restart a working Zello
+// link read degraded until somebody happened to talk both ways, and its
+// own fix text had to say "expected, not a fault" (2026-12-22). An amber
+// line that means nothing teaches people to ignore amber. The direction
+// not yet used is named in the summary, where it is still the next thing
+// to try, and degraded is kept for a fault: frames the vocoder encoded in
+// a layout radios will not play.
 func (c *Channel) Check(context.Context) health.Result {
 	c.mu.Lock()
 	problem, holder := c.problem, c.holder
@@ -61,27 +65,23 @@ func (c *Channel) Check(context.Context) health.Result {
 	// that does not; twice on 2026-09-16 that looked like a regression.
 	since := "since QSP started at " + c.started.UTC().Format("15:04 UTC")
 	summary := fmt.Sprintf("%d call(s) from DMR to USRP, %d from USRP to DMR %s", toUSRP, fromUSRP, since)
-	var fix string
 	switch {
-	case c.txBadFEC.Load() > 0:
-		// Said before anything else: this is the one that means audio will
-		// never be heard, whatever the other numbers show.
-		fix = "frames the vocoder encoded need FEC correction, so their layout is not " +
-			"DMR's and radios will not play them; check the chip's rate"
-	case toUSRP > 0 && fromUSRP > 0:
+	case toUSRP == 0 && fromUSRP == 0:
+		summary += "; nothing has crossed yet"
+	case toUSRP == 0:
+		summary += "; none yet from DMR, which is normal until somebody keys up on a bridged talkgroup"
+	case fromUSRP == 0:
+		summary += "; none yet from USRP, which is normal until somebody talks from Zello"
+	}
+	if c.txBadFEC.Load() == 0 {
 		res := health.Healthy(summary)
 		res.Detail = detail
 		return res
-	case toUSRP == 0 && fromUSRP == 0:
-		fix = "nothing has crossed " + since + "; key up on a bridged talkgroup, and talk from the " +
-			"far side of the USRP socket — after a restart that is expected, not a fault"
-	case toUSRP == 0:
-		fix = "no DMR call has reached the vocoder " + since + "; key up once on a talkgroup bridged to it " +
-			"to confirm this direction — after a restart that is expected, not a fault"
-	default:
-		fix = "no audio has arrived from the USRP side " + since + "; talk from Zello once to confirm " +
-			"this direction — after a restart that is expected, not a fault"
 	}
+	// Said before anything else: this is the one that means audio will never
+	// be heard, whatever the other numbers show.
+	fix := "frames the vocoder encoded need FEC correction, so their layout is not " +
+		"DMR's and radios will not play them; check the chip's rate"
 	if problem != "" {
 		fix = "last problem: " + problem + ". " + fix
 	}

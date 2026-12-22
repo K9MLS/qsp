@@ -251,13 +251,11 @@ type channelCheck struct{ ch *channel }
 
 func (c channelCheck) Name() string { return "transcoder:" + c.ch.cfg.Name }
 
-// Check reports which of three states the channel is in.
+// Check reports which of two states the channel is in.
 //
-// **None of them is healthy, and that is the point.** A vocoder QSP can talk
-// to still carries no audio, because ADR-0063 built the mapping and nothing
-// delivers to it yet. Reporting green would be the stub that claims success;
-// reporting failing would say the hardware is broken when it is not. Degraded
-// with a summary naming what is missing is the honest one.
+// Failing when the chip cannot be reached, which is the fault an operator
+// can act on, and healthy when it can, with what it has carried said in the
+// summary.
 func (c channelCheck) Check(context.Context) health.Result {
 	c.ch.mu.Lock()
 	client, lastErr, attempts := c.ch.client, c.ch.lastErr, c.ch.attempts
@@ -297,9 +295,11 @@ func (c channelCheck) Check(context.Context) health.Result {
 		detail["carrying"] = h.String()
 	}
 
-	// **Healthy once the chip has worked both ways.** Decoding proves DMR
-	// reaches it and encoding proves audio leaves it; either alone is half a
-	// transcoder, and the summary says which half.
+	// **Healthy once it is reachable.** It was healthy only once the chip had
+	// decoded and encoded since it opened, so after every restart a working
+	// dongle read degraded until audio had gone both ways, with a fix saying
+	// nothing was wrong (2026-12-22). What it has carried is in the summary;
+	// failing, above, is for a chip that cannot be reached.
 	c.ch.mu.Lock()
 	opened := c.ch.openedAt
 	c.ch.mu.Unlock()
@@ -309,14 +309,7 @@ func (c channelCheck) Check(context.Context) health.Result {
 		summary = fmt.Sprintf("%s at %s is reachable and has decoded %d and encoded %d frame(s) %s",
 			client.Product(), c.ch.cfg.Address, decoded, encoded, since)
 	}
-	if encoded > 0 && decoded > 0 {
-		res := health.Healthy(summary)
-		res.Detail = detail
-		return res
-	}
-	res := health.Degraded(summary,
-		"reachable, so nothing is wrong with the connection; it counts as working once audio has "+
-			"crossed both ways since it opened — see transcoder-audio:"+c.ch.cfg.Name+" for which direction is still to go")
+	res := health.Healthy(summary)
 	res.Detail = detail
 	return res
 }
