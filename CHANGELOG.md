@@ -6,6 +6,12 @@ All notable changes to QSP. Dates are UTC.
 
 ### Fixed
 
+- **`scripts/overview-screenshot` photographs the Overview again.** Since
+  ADR-0056 a fresh server sends every page to setup, so the script took a
+  picture of the setup form. It now creates its throwaway administrator with
+  the one-time token from the server's log, and still photographs the page
+  signed out. `HANDOVER.md` and `PROJECT_MEMORY.md` (8t) cover 0.1.352 to
+  0.1.358.
 - **The DMR listener's health recovers on its own after a failed send.** It
   was degraded from the first response QSP could not send until it was
   restarted, so one hotspot dropping off mid-reply left an amber line that

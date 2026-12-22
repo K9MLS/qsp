@@ -1,4 +1,53 @@
-# Handover, 2026-10-07
+# Handover, 2026-12-22
+
+**Start here: the Overview was rebuilt, and 0.1.352 to 0.1.358 went in on
+one day.** Production and the test server run 0.1.356, GitHub has `main` and
+`v0.1.356`, and 0.1.357 and 0.1.358 are on Fedora, to be deployed and pushed
+together. Every patch was tried on the running servers by the operator.
+
+- **0.1.352 (0510).** A live call carries `started_at`.
+- **0.1.353 (0511).** **On air**, at the top of the Overview: a row per live
+  call, DMR and P25 at once, a clock that counts every second, the quiet line
+  when nobody is talking, and the live call in the tab's title.
+- **0.1.354 (0512).** **Connected DMR devices** (the old Connected peers
+  table, ten columns made four, nothing dropped), **Connected P25 devices**
+  (the Stations section that was folded inside Traffic, now a panel), and
+  **Links & services** from `/healthz`. Traffic moved below them.
+- **0.1.355 (0513).** Found on the test server within minutes: On air showed
+  a DMR or Zello call ten seconds late or never, because a call was not voice
+  until its first voice frame and the page asks the moment it starts. A voice
+  LC header now counts (`calls.Call.VoiceHeader`). The clocks start from the
+  server's own Duration and Ago, so a desktop whose clock disagrees no longer
+  shows 0:00. Device rows are one line, about 41px.
+- **0.1.356 (0514).** Both transcoder checks were degraded after every
+  restart until audio had crossed both ways; they are healthy unless there is
+  a fault (FEC, or a chip that cannot be reached).
+- **0.1.357 (0515).** The DMR listener was degraded from its first failed send
+  until a restart; it is degraded while one has failed in the last five
+  minutes. Found in a sweep of every check that can go amber.
+- **0.1.358 (0516).** These notes, and `scripts/overview-screenshot`, which
+  photographed the setup form since ADR-0056 and now creates its throwaway
+  administrator with the token from the server's log.
+
+**The operator's rule, from this day:** a status says degraded only for a
+fault somebody can act on. An amber line that means nothing teaches people
+to ignore amber.
+
+**Phase 2 of the Overview is next**, all server work: a device late with
+its keepalive and one dropped in the last few minutes, kept server-side; the
+peer and timeslot a DMR call came in on (`calls.Key.Peer` already holds the
+peer), for "TS1 TX" on a repeater's row; and where a call was carried. Then
+talkgroup routing and contention in `internal/p25link`, before more Motorola
+P25 repeaters join. The proposal is the project document
+`overview-redesign-proposal.md`.
+
+**A fresh picture for the README** wants a machine whose browser can fetch
+map tiles: `sh scripts/overview-screenshot/run.sh` on Fedora, then commit
+`docs/images/overview.png`.
+
+---
+
+## Handover, 2026-10-07
 
 **Start here: 0.1.320 is deployed and published, and eight patches went into
 it in one day.** Production and the test server run it, `qsp-zello` on
@@ -500,15 +549,18 @@ paces Zello audio at 60 ms, which removed an echo on every call, and 0.1.269
 fills a stall Zello makes with silence rather than leaving the repeater to
 repeat audio. Both confirmed by ear on 2026-09-21.
 
-**Versions, as of 2026-10-07** (check with `-version` before trusting these;
+**Versions, as of 2026-12-22** (check with `-version` before trusting these;
 they go stale with the next deploy):
 
 | Where | Runs | Confirmed how |
 |---|---|---|
-| **Fedora working tree** | `0.1.351` (0509), on `0.1.350` | `cat VERSION`, `git log --oneline -1` |
-| **GitHub** `main` | 0.1.320, tagged `v0.1.320`, pushed 2026-10-06 | the push output; **Actions green for `v0.1.320`**, reported by the operator 2026-10-07 |
-| **Production** (systemd, 192.168.1.247) | **QSP 0.1.320** from 2026-10-06 02:09 UTC, database at migration 7, Motorola P25 repeater link on with the default 60 ms hold, **`qsp-zello` 0.1.320**, AMBEserver as `ambeserver.service` | the `starting` log line; the connector's `/healthz` carrying `usrp_dropped_queue_full`, which only 0.1.317 and later report |
-| **Test server** (Docker, 192.168.1.27) | 0.1.320 built from source, 2026-10-06, the XPR8300 behind it. **Its checkout is `~/qsp`** | `docker exec qsp /qsp -version`. Its log is text, not JSON: grep `msg=starting`, not `"starting"` |
+| **Fedora working tree** | `0.1.358` (0516), on `0.1.357` | `cat VERSION`, `git log --oneline -1` |
+| **GitHub** `main` | 0.1.356, tagged `v0.1.356`, pushed 2026-12-22 | the push output; check Actions for `v0.1.356` |
+| **Production** (systemd, 192.168.1.247) | **QSP 0.1.356** from 2026-12-22, `qsp-zello` unchanged, AMBEserver as `ambeserver.service` | the `starting` log line |
+| **Test server** (Docker, 192.168.1.27) | 0.1.356 built from source, 2026-12-22. **Its checkout is `~/qsp`** | `docker exec qsp /qsp -version`. Its log is text, not JSON: grep `msg=starting`, not `"starting"` |
+
+The table above was rewritten on 2026-12-22; the rest of this section is as it
+stood on 2026-10-07.
 
 **Going back on production.** `~/qsp-previous-0.1.311` and
 `~/qsp-zello-previous-0.1.300` are the two binaries before 0.1.320, and need

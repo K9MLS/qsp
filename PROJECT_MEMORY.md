@@ -3890,3 +3890,30 @@ cost a forward at each end and are known sore points; the homebrew peer dials
 out and needs none, which is why a Pi-Star works behind a domestic router with
 nothing configured. The answer was already in the tree — `UpstreamHomebrew`
 existed, built and never pointed at a real far end.
+
+## 8t. The Overview rebuilt around who is talking, 2026-12-22
+
+**The question the page is opened with is who is on air and what is
+connected, and it answered neither first.** Eight counters, most of them
+zero, sat above the stations; the P25 stations were folded inside Traffic.
+The page now opens with On air (a row per live call, DMR and P25 at once),
+then Connected DMR devices, Connected P25 devices, Links & services, and the
+counters after.
+
+- **Run it, don't read it, again.** Every browser check passed and On air was
+  still wrong on the first real call: a DMR over opens with a voice LC
+  header, the call was not voice until a voice frame, and the page asked at
+  the start. Found in minutes by keying up on the test server.
+- **Two clocks never agree.** A timer counted from a server's timestamp by the
+  browser's clock is wrong by however far apart they are. Start from the
+  server's own measure (Duration, Ago) and count on locally.
+- **Degraded only for a fault somebody can act on** (the operator's rule).
+  Three checks broke it: two transcoder checks wanting audio both ways since
+  start, and the DMR listener holding a lifetime count of failed sends. A
+  status that cannot recover, or that is amber when nothing is wrong, is one
+  an operator stops reading.
+- **A test can be blind and green.** The token test's pattern took names of
+  letters and dashes, so `--color-mode-p25` was never measured. Check that a
+  check sees what you added.
+- **Compact beats complete-looking.** Device rows were 74px with each fact
+  over two lines; one line, about 41px, keeps twenty hotspots on a screen.
