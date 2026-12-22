@@ -1207,11 +1207,32 @@ body {
   background: transparent;
 }
 
+/* **One line a device.** Each fact had a second line under it, which made
+   a row 74px tall and a list of twenty hotspots a long scroll. What was
+   underneath now follows on the same line after a dot. */
 .devices__table td,
 .devices__table tbody th {
-  padding-top: var(--space-3);
-  padding-bottom: var(--space-3);
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
   vertical-align: middle;
+}
+
+.devices__table .device {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.devices__table .device__sub {
+  display: inline;
+  margin: 0 0 0 var(--space-2);
+}
+
+.devices__table .device__sub::before {
+  content: "\00b7\00a0";
+}
+
+.devices__table .cell--wrap .device__sub {
+  white-space: normal;
 }
 
 /* A device's name is a row header: the table's header style is for column

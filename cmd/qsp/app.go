@@ -2185,8 +2185,10 @@ func (p peerViews) callView(c calls.Call, now time.Time, names map[uint32]string
 		Duration:  c.Duration(now).Truncate(10 * time.Millisecond).String(),
 		StartedAt: c.Started.UTC(),
 		Frames:    c.Frames,
-		Voice:     c.Voice,
-		Lost:      c.EndReason == calls.EndTimedOut,
+		// Voice to the console includes a call opened by a voice header: see
+		// calls.Call.VoiceHeader.
+		Voice: c.Voice || c.VoiceHeader,
+		Lost:  c.EndReason == calls.EndTimedOut,
 	}
 }
 

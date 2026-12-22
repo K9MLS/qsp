@@ -2335,7 +2335,7 @@ worked. None appeared in the captured texts, so this has never yet mattered.
 
 Four metrics on Traffic — datagrams in, voice frames, collisions, ignored —
 summed across both listeners in the console rather than the payload, so the API
-keeps every counter apart. Motorola repeaters appear in Connected peers with a
+keeps every counter apart. Motorola repeaters appear in Connected DMR devices (Connected peers until 0.1.354) with a
 Link column and a looked-up callsign marked as a lookup. **A routing refusal is
 logged at info now, once per destination and reason**, because it was at debug
 and production runs at info: the reason was counted and never explainable, which

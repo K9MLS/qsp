@@ -1634,11 +1634,39 @@
     return call.started_at ? Date.parse(call.started_at) : NaN;
   }
 
-  /* How long a live call has run: counted from its start, so it moves every
-   * second, or the server's figure when there is no start to count from. */
-  function elapsed(call, now) {
+  /* A Go duration string, as the server writes Duration and Ago ("7.53s",
+   * "1m6.5s", "180ms", "2h0m4s"), in seconds; NaN when it is not one. */
+  function goSeconds(text) {
+    if (typeof text !== "string" || text === "") { return NaN; }
+    var re = /([0-9]*\.?[0-9]+)(h|ms|m|s|\u00b5s|us|ns)/g;
+    var unit = { h: 3600, m: 60, s: 1, ms: 1e-3, "\u00b5s": 1e-6, us: 1e-6, ns: 1e-9 };
+    var total = 0;
+    var used = 0;
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      total += parseFloat(m[1]) * unit[m[2]];
+      used += m[0].length;
+    }
+    return used === text.length ? total : NaN;
+  }
+
+  /* **A clock is the server's figure, counted on from when it arrived.**
+   * It counted from started_at by the browser's clock, so a server and a
+   * desktop a few seconds apart showed a wrong time, or 0:00 for a while.
+   * Duration is the server's own measure at the moment it answered, so the
+   * two clocks never meet. started_at is the fallback for a figure that will
+   * not parse. Returns seconds, or NaN when neither is known. */
+  function liveSeconds(call, now) {
+    var d = goSeconds(call.duration);
+    if (!isNaN(d)) { return d; }
     var at = startedMs(call);
-    return isNaN(at) ? escapeText(call.duration || "") : clock((now - at) / 1000);
+    return isNaN(at) ? NaN : (now - at) / 1000;
+  }
+
+  /* The attributes a ticking element carries: the figure, and when the page
+   * received it. */
+  function ticking(seconds, now) {
+    return isNaN(seconds) ? "" : ' data-base="' + seconds + '" data-at="' + now + '"';
   }
 
   function talker(call) {
@@ -1662,7 +1690,7 @@
     var flags = call.not_carried
       ? '<span class="tag tag--data" title="heard, and not relayed: another station was talking">not carried</span>'
       : "";
-    var at = startedMs(call);
+    var secs = liveSeconds(call, now);
     return '<li class="' + cls + '" data-call="' + escapeText(callKey(call, true)) + '">' +
       '<span class="onair__mode">' + mode + "</span>" +
       '<span class="onair__who"><span class="live-dot" aria-hidden="true"></span>' +
@@ -1672,8 +1700,8 @@
       '<span class="onair__sub">' + escapeText(sub) + "</span></span>" +
       '<span class="onair__route">' + route + flags + "</span>" +
       '<span class="onair__time">' +
-      '<span class="onair__clock"' + (isNaN(at) ? "" : ' data-started="' + at + '"') + ">" +
-      elapsed(call, now) + "</span>" +
+      '<span class="onair__clock"' + ticking(secs, now) + ">" +
+      (isNaN(secs) ? escapeText(call.duration || "") : clock(secs)) + "</span>" +
       '<span class="onair__frames">' + (call.frames || 0) + " frames</span></span>" +
       "</li>";
   }
@@ -1691,8 +1719,11 @@
       return html + '<span class="onair__quiet-for">Nothing heard since this server started</span></div>';
     }
     var ended = last.ended_at ? Date.parse(last.ended_at) : NaN;
-    if (!isNaN(ended)) {
-      html += '<span class="onair__quiet-for">Quiet for ' + spoken((now - ended) / 1000) + "</span>";
+    /* The server's Ago, for the reason a call's clock uses its Duration. */
+    var quiet = goSeconds(last.ago);
+    if (isNaN(quiet) && !isNaN(ended)) { quiet = (now - ended) / 1000; }
+    if (!isNaN(quiet)) {
+      html += '<span class="onair__quiet-for"' + ticking(quiet, now) + ">Quiet for " + spoken(quiet) + "</span>";
     }
     var who = talker(last);
     var began = startedMs(last);
@@ -1748,17 +1779,20 @@
       live.map(function (c) { return onAirRow(c, now); }).join("") + "</ul>");
   }
 
-  /* Every second, each live call's clock is moved on from its start. Only
-   * the text changes, so nothing is redrawn and nobody's focus moves. */
+  /* Every second, each clock and the quiet line are moved on from the
+   * figure they were drawn with. Only the text changes, so nothing is
+   * redrawn and nobody's focus moves. */
   function tickOnAir() {
     if (!onAirBody) {
       return;
     }
-    var clocks = onAirBody.querySelectorAll(".onair__clock[data-started]");
+    var marks = onAirBody.querySelectorAll("[data-base]");
     var now = Date.now();
-    for (var i = 0; i < clocks.length; i++) {
-      var at = Number(clocks[i].getAttribute("data-started"));
-      clocks[i].textContent = clock((now - at) / 1000);
+    for (var i = 0; i < marks.length; i++) {
+      var s = Number(marks[i].getAttribute("data-base")) +
+        (now - Number(marks[i].getAttribute("data-at"))) / 1000;
+      marks[i].textContent = marks[i].classList.contains("onair__clock")
+        ? clock(s) : "Quiet for " + spoken(s);
     }
   }
 

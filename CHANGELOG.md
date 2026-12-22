@@ -4,6 +4,23 @@ All notable changes to QSP. Dates are UTC.
 
 ## [Unreleased]
 
+### Fixed
+
+- **On air showed a DMR or Zello call late, or never.** A DMR over opens
+  with a voice LC header before its first voice frame, and the call was not
+  voice until that frame arrived; the console asks the moment a call starts,
+  so On air left it out until the next poll ten seconds later, and a short
+  over never appeared. A call opened by a voice header is now voice to the
+  console. A text message opens with a data header and stays out. The call
+  record and the merging of data bursts are unchanged.
+- **On air's clock no longer depends on the server's and the browser's
+  clocks agreeing.** It starts from the server's own duration and counts on
+  in the browser, so a desktop a few minutes off no longer shows 0:00. "Quiet
+  for" counts up between refreshes the same way, from the server's ago.
+- **A connected device is one line.** Each device row was 74px, with a
+  second line under each fact; what was underneath now follows on the same
+  line, and a row is about 41px.
+
 ### Changed
 
 - **Connected DMR devices and Connected P25 devices, as two lists under On

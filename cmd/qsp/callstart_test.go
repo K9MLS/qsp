@@ -17,7 +17,8 @@ import (
 // Break it: leave StartedAt out of peerViews.callView, or set it from now
 // instead of from the first frame, and the live rows fail. Make the field
 // omitempty instead of omitzero and the "never started" row fails, because
-// a zero time.Time is a struct and omitempty keeps it as 0001-01-01.
+// a zero time.Time is a struct and omitempty keeps it as 0001-01-01. Drop
+// c.VoiceHeader from Voice and the opened-by-a-header check fails.
 func TestADMRCallCarriesWhenItStarted(t *testing.T) {
 	now := time.Date(2026, 12, 22, 14, 30, 0, 0, time.UTC)
 	central := time.FixedZone("CST", -6*60*60)
@@ -45,6 +46,14 @@ func TestADMRCallCarriesWhenItStarted(t *testing.T) {
 			time.Time{}, `"started_at"`, false},
 	}
 	var p peerViews
+
+	// The console asks the moment a call starts, before any voice frame.
+	opened := calls.Call{Key: calls.Key{Timeslot: hbp.Timeslot2}, Source: 3132910, Target: 2, Group: true,
+		Started: now, Frames: 1, VoiceHeader: true}
+	if !p.callView(opened, now, nil).Voice {
+		t.Error("a call opened by a voice header is not voice to the console, so On air leaves it out")
+	}
+
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := p.callView(tc.call, now, nil)

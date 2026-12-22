@@ -537,3 +537,39 @@ func TestSeedRespectsCapacityAndOnlyRunsOnce(t *testing.T) {
 		t.Errorf("a second seed displaced what was already there: %d", got[0].Source)
 	}
 }
+
+// What opened a call, as the console needs it the moment it starts.
+//
+// Break it: drop the DataTypeVoiceLCHeader test in Update, and the voice
+// header row fails; set VoiceHeader on any data-sync frame, and the data
+// header row fails.
+func TestAVoiceHeaderSaysAVoiceCallBegan(t *testing.T) {
+	now := time.Date(2026, 12, 22, 15, 30, 0, 0, time.UTC)
+	tests := []struct {
+		name       string
+		first      hbp.Data
+		wantHeader bool
+		wantVoice  bool
+	}{
+		{"voice LC header", frame(0x10, hbp.FrameTypeSync), true, false},
+		{"data header of a text", func() hbp.Data {
+			d := frame(0x11, hbp.FrameTypeSync)
+			d.DataType = 0x6
+			return d
+		}(), false, false},
+		{"voice frame first", frame(0x12, hbp.FrameTypeVoiceSync), false, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tr := calls.NewTracker(calls.Options{})
+			started, _ := tr.Update(peerID, tc.first, now)
+			if started == nil {
+				t.Fatal("the first frame did not start a call")
+			}
+			if started.VoiceHeader != tc.wantHeader || started.Voice != tc.wantVoice {
+				t.Errorf("VoiceHeader = %v, Voice = %v; want %v, %v",
+					started.VoiceHeader, started.Voice, tc.wantHeader, tc.wantVoice)
+			}
+		})
+	}
+}

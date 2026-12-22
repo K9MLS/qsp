@@ -78,16 +78,16 @@ def check_the_clock_counts_between_refreshes():
         p.close()
 
 
-def check_an_older_server_shows_its_own_duration():
-    """A server without started_at still says how long: its own figure, not a
-    clock counting from 1970.
+def check_an_older_server_still_counts():
+    """A server without started_at still says how long, from its own
+    duration, and not from 1970.
 
-    Break it: compute elapsed from Date.parse(undefined)."""
+    Break it: in liveSeconds, use started_at alone."""
     old = dmr_call(duration="7s")
     del old["started_at"]
     p = Page("", api={("GET", "/api/peers"): peers([old])})
     try:
-        assert p.page.text_content(".onair__clock") == "7s", p.page.text_content(".onair__clock")
+        assert p.page.text_content(".onair__clock") == "0:07", p.page.text_content(".onair__clock")
         assert not p.errors, p.errors
     finally:
         p.close()
@@ -169,6 +169,38 @@ def check_a_phone_keeps_the_row_inside_the_screen():
         over = p.page.evaluate("""() => [...document.querySelectorAll('.onair__row')]
             .some(r => r.scrollWidth > r.clientWidth + 1 || r.getBoundingClientRect().right > innerWidth)""")
         assert not over, "an On air row runs past the screen on a phone"
+        assert not p.errors, p.errors
+    finally:
+        p.close()
+
+
+def check_a_server_clock_that_disagrees_does_not_move_the_timer():
+    """The clock counted from started_at by the browser's clock, so a server
+    five minutes ahead of the desktop showed 0:00. It counts the server's own
+    duration on from when it arrived.
+
+    Break it: in liveSeconds, prefer started_at to duration."""
+    ahead = dmr_call(duration="7s", started_at=iso(-300))
+    p = Page("", api={("GET", "/api/peers"): peers([ahead])})
+    try:
+        got = p.page.text_content(".onair__clock")
+        assert got in ("0:07", "0:08"), got
+        assert not p.errors, p.errors
+    finally:
+        p.close()
+
+
+def check_quiet_counts_up_between_refreshes():
+    """"Quiet for 4s" stood still for ten seconds and then jumped.
+
+    Break it: in tickOnAir, select only .onair__clock."""
+    last = p25_call(duration="9s", ago="4s", ended_at=iso(4), started_at=iso(13))
+    p = Page("", api={("GET", "/api/peers"): peers([], [last])}, clock=True)
+    try:
+        assert p.page.text_content(".onair__quiet-for") == "Quiet for 4s"
+        p.pass_time(3)
+        got = p.page.text_content(".onair__quiet-for")
+        assert got in ("Quiet for 7s", "Quiet for 6s", "Quiet for 8s"), got
         assert not p.errors, p.errors
     finally:
         p.close()

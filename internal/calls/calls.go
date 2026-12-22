@@ -102,6 +102,16 @@ type Call struct {
 	// meant to. The distinction is recorded here so the console can tell them
 	// apart rather than guessing from the frame count.
 	Voice bool
+	// VoiceHeader reports that a voice LC header opened it.
+	//
+	// **A voice call is known before its first voice frame.** A DMR over
+	// opens with the header, a data-sync frame, and the console asks the
+	// moment a call starts, when Voice is still false; On air left the call
+	// out until the next poll ten seconds later, so a short over never
+	// appeared (2026-12-22, on air). A text message opens with a data
+	// header instead, so this does not mistake one for speech. Voice keeps
+	// its meaning for the record and for merging data bursts.
+	VoiceHeader bool
 }
 
 // Duration returns how long the call ran, or how long it has been running.
@@ -210,6 +220,9 @@ func (t *Tracker) Update(peer hbp.RepeaterID, frame hbp.Data, now time.Time) (st
 	t.lastSeen[key] = now
 	if frame.FrameType == hbp.FrameTypeVoice || frame.FrameType == hbp.FrameTypeVoiceSync {
 		call.Voice = true
+	}
+	if frame.FrameType == hbp.FrameTypeSync && frame.DataType == hbp.DataTypeVoiceLCHeader {
+		call.VoiceHeader = true
 	}
 
 	// **Only a terminator ends a transmission.** This tested the frame type
