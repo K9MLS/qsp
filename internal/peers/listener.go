@@ -173,6 +173,11 @@ type Listener struct {
 	collided  atomic.Uint64
 	peers     atomic.Int64
 	writeErr  atomic.Uint64
+	// lastWriteErr is when the last response could not be sent, in Unix
+	// nanoseconds, zero if none has failed. The health check reads it, so a
+	// failure ages out instead of holding the listener degraded until a
+	// restart.
+	lastWriteErr atomic.Int64
 
 	// collisionNotes explains collided as recentDrops explains ignored.
 	// Written from the serve goroutine and read by the console.
@@ -463,7 +468,7 @@ func (l *Listener) handle(datagram []byte, from netip.AddrPort) {
 
 	for _, r := range out.Responses {
 		if _, err := l.conn.WriteToUDPAddrPort(r.Payload, r.To); err != nil {
-			l.writeErr.Add(1)
+			l.noteWriteError()
 			l.log.Warn("cannot send a response",
 				slog.String("to", r.To.String()),
 				slog.String("error", err.Error()),
@@ -989,7 +994,7 @@ func (l *Listener) deliver(from hbp.RepeaterID, res routing.Result) {
 		}
 		for _, f := range gate.pass(d.Peer, d.Frame, now) {
 			if _, err := l.conn.WriteToUDPAddrPort(f.Marshal(), peer.Addr); err != nil {
-				l.writeErr.Add(1)
+				l.noteWriteError()
 				l.log.Warn("cannot forward a frame",
 					logging.PeerID(uint32(d.Peer)),
 					slog.String("error", err.Error()),
@@ -1018,7 +1023,7 @@ func (l *Listener) deliver(from hbp.RepeaterID, res routing.Result) {
 			continue
 		}
 		if err := l.cfg.Upstreams.Send(u.Upstream, u.Frame); err != nil {
-			l.writeErr.Add(1)
+			l.noteWriteError()
 			// Once per link and reason, not per frame. At one line every
 			// 60 ms of every transmission, this buried the single line that
 			// said why the BCARA link had stopped.
@@ -1049,7 +1054,7 @@ func (l *Listener) deliver(from hbp.RepeaterID, res routing.Result) {
 			continue
 		}
 		if err := l.cfg.Transcoders.Send(d.Transcoder, d.Frame); err != nil {
-			l.writeErr.Add(1)
+			l.noteWriteError()
 			// Once per transcoder and reason, not per frame: a full queue
 			// refuses fifty frames a second and the first line says it all.
 			if l.noteRoutingDrop(routing.Drop{To: routing.Endpoint{Transcoder: d.Transcoder},
@@ -1597,13 +1602,15 @@ type Stats struct {
 	// Dropped is every datagram refused, and Refused and Ignored are the two
 	// kinds. A refusal QSP answered is the protocol working; one it ignored is
 	// traffic nobody asked for.
-	Dropped         uint64
-	Refused         uint64
-	Ignored         uint64
-	Frames          uint64
-	Forwarded       uint64
-	Collisions      uint64
-	WriteErrors     uint64
+	Dropped     uint64
+	Refused     uint64
+	Ignored     uint64
+	Frames      uint64
+	Forwarded   uint64
+	Collisions  uint64
+	WriteErrors uint64
+	// LastWriteError is when the last send failed, zero if none has.
+	LastWriteError  time.Time
 	ConfiguredPeers int64
 	// ParrotReplays is how many recordings have been played back, and
 	// ParrotFrames how many frames that took. Zero when parrot is off.
@@ -1624,6 +1631,22 @@ type Stats struct {
 }
 
 // Stats returns current counters. Safe to call from any goroutine.
+// noteWriteError counts a response that could not be sent, and when.
+func (l *Listener) noteWriteError() {
+	l.writeErr.Add(1)
+	l.lastWriteErr.Store(time.Now().UnixNano())
+}
+
+// WriteErrorWindow is how long a failed send keeps the listener degraded.
+//
+// **Recent, not ever.** A lifetime count held the listener degraded from the
+// first failed send until QSP restarted, so one hotspot dropping off mid-reply
+// left an amber line nobody could clear, which is the fault the IPSC check
+// was fixed for on 2026-09-02. Five minutes is long enough to be seen on a
+// page that refreshes every few seconds, and short enough that a problem
+// which has stopped stops being reported.
+const WriteErrorWindow = 5 * time.Minute
+
 func (l *Listener) Stats() Stats {
 	st := Stats{
 		Received:        l.received.Load(),
@@ -1635,6 +1658,7 @@ func (l *Listener) Stats() Stats {
 		Forwarded:       l.forwarded.Load(),
 		Collisions:      l.collided.Load(),
 		WriteErrors:     l.writeErr.Load(),
+		LastWriteError:  unixNanoTime(l.lastWriteErr.Load()),
 		ConfiguredPeers: l.peers.Load(),
 		Preambles:       l.preambles.Load(),
 	}
@@ -1679,9 +1703,10 @@ func (h HealthCheck) Check(context.Context) health.Result {
 
 	s := h.Listener.Stats()
 	res := health.Healthy(fmt.Sprintf("listening on %s", h.Listener.Address()))
-	if s.WriteErrors > 0 {
+	if s.WriteErrors > 0 && time.Since(s.LastWriteError) < WriteErrorWindow {
 		res = health.Degraded(
-			fmt.Sprintf("listening, but %d responses could not be sent", s.WriteErrors),
+			fmt.Sprintf("listening, but responses could not be sent in the last %s (%d since start)",
+				WriteErrorWindow, s.WriteErrors),
 			"peers may be unreachable; check for a firewall or NAT problem between QSP and them",
 		)
 	}
@@ -1694,8 +1719,17 @@ func (h HealthCheck) Check(context.Context) health.Result {
 		"frames_accepted":  fmt.Sprintf("%d", s.Frames),
 		"frames_forwarded": fmt.Sprintf("%d", s.Forwarded),
 		"collisions":       fmt.Sprintf("%d", s.Collisions),
+		"write_errors":     fmt.Sprintf("%d", s.WriteErrors),
 	}
 	return res
+}
+
+// unixNanoTime is the time t nanoseconds after the epoch, or zero for zero.
+func unixNanoTime(t int64) time.Time {
+	if t == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, t)
 }
 
 // PeersHealthCheck reports on registered peers, separately from the socket.

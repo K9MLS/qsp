@@ -6,6 +6,11 @@ All notable changes to QSP. Dates are UTC.
 
 ### Fixed
 
+- **The DMR listener's health recovers on its own after a failed send.** It
+  was degraded from the first response QSP could not send until it was
+  restarted, so one hotspot dropping off mid-reply left an amber line that
+  nothing cleared. It is degraded while a send has failed in the last five
+  minutes, and the total is kept in the detail as `write_errors`.
 - **A working transcoder no longer reads degraded after a restart.** Both
   transcoder checks were healthy only once audio had crossed both ways
   since QSP started, so a working Zello link and its AMBE dongle were amber
